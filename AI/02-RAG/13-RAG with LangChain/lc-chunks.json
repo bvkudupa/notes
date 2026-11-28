@@ -1,0 +1,5 @@
+[
+  "The deployment process starts with a pull request. Every pull\nrequest needs one approval from a code owner and a green test run\nbefore it can merge. After merge, the build system creates a\nrelease image and pushes it to the registry automatically.",
+  "Releases reach the staging environment first. Staging runs the\nfull end-to-end test suite against the new image, which takes\nabout twenty minutes. A failed staging run blocks the release and\npages the author of the change.\nProduction rollout happens in three waves: five percent of",
+  "traffic, then half, then all of it. Each wave waits ten minutes\nwhile error rates are watched. A spike in errors rolls the\nrelease back to the previous image without manual steps.\nOld images are kept in the registry for ninety days. Rolling back",
+  "further than that needs a rebuild from the tagged source, which\nthe release engineer can do with the rebuild script."]

@@ -1,6 +1,6 @@
 # Retrieval-augmented generation (RAG)
 
-Follow these twelve lessons in order to build a simple RAG workflow, from the
+Follow these thirteen lessons in order to build a simple RAG workflow, from the
 problem it solves to a complete pipeline that retrieves evidence and
 generates a grounded answer. Lesson folders keep the supporting code, data,
 and screenshots together; this is the chapter's single README and learning
@@ -22,6 +22,7 @@ path.
 | 10 | [The Full RAG Pipeline](#10-the-full-rag-pipeline) | [`full-rag-pipeline.py`](<./10-The Full RAG pipeline/full-rag-pipeline.py>) |
 | 11 | [RAG on Chroma](#11-rag-on-chroma) | [`index.py`](<./11-RAG on Chroma/index.py>), [`answer.py`](<./11-RAG on Chroma/answer.py>), [`itpolicy.txt`](<./11-RAG on Chroma/itpolicy.txt>) |
 | 12 | [Evaluating RAG](#12-evaluating-rag) | [`evaluate-rag.py`](<./12-Evaluating RAG/evaluate-rag.py>), [`evaluate-scoring.py`](<./12-Evaluating RAG/evaluate-scoring.py>), [retrieval results](<./12-Evaluating RAG/rag-output.json>), [answer results](<./12-Evaluating RAG/answer-eval.json>) |
+| 13 | [RAG with LangChain](#13-rag-with-langchain) | [`text_splitter.py`](<./13-RAG with LangChain/text_splitter.py>), [`lc-vector_store.py`](<./13-RAG with LangChain/lc-vector_store.py>), [`lc-rag.py`](<./13-RAG with LangChain/lc-rag.py>) |
 
 ## Before you start
 
@@ -30,7 +31,9 @@ From the repository root, install the packages and configure your API
 credentials:
 
 ```bash
-python3 -m pip install openai python-dotenv chromadb
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install openai python-dotenv chromadb
 export OPENAI_API_KEY="your-api-key"
 export OPENAI_BASE_URL="https://api.openai.com"
 ```
@@ -656,3 +659,117 @@ embeddings; good retrieval with weak answers points toward the context,
 grounding prompt, or answer model.
 
 ![Answer evaluation task](<./12-Evaluating RAG/screenshots/answer-evaluation-task.png>)
+
+## 13. RAG with LangChain
+
+The previous lessons built the RAG pieces by hand. LangChain provides
+standard components that connect those same pieces: a text splitter, an
+embedding object, a Chroma vector store, and a retriever. The library saves
+boilerplate; understanding the components still helps when retrieval gives a
+poor answer.
+
+![What LangChain provides for a RAG pipeline](<./13-RAG with LangChain/screenshots/langchain-gives-you.png>)
+
+| What the earlier lessons built | LangChain component |
+| --- | --- |
+| Split source text into manageable chunks | `RecursiveCharacterTextSplitter` |
+| Call the embedding API for text and questions | `OpenAIEmbeddings` |
+| Store and search vectors in Chroma | `Chroma` |
+| Embed a question and return the top matching chunks | `as_retriever()` and `retriever.invoke()` |
+
+Use the repository's existing `.venv`. Activate it from the repository root
+and install the LangChain packages if needed:
+
+```bash
+source .venv/bin/activate
+python -m pip install langchain langchain-openai langchain-chroma langchain-text-splitters python-dotenv
+```
+
+The examples load API settings from the repository's `.env` file. Keep the key
+out of source files. Indexing and answering make live API requests and may
+incur usage charges.
+
+![Installing LangChain and starting the splitter exercise](<./13-RAG with LangChain/screenshots/install-langchain-and-split.png>)
+
+### Split the deployment guide
+
+The first splitter exercise uses `chunk_size=200` and `chunk_overlap=30`.
+[`text_splitter.py`](<./13-RAG with LangChain/text_splitter.py>) applies the
+same idea to [`handbook.txt`](<./13-RAG with LangChain/handbook.txt>) with a
+300-character target and 50-character overlap, then prints the chunks as a
+JSON array. Redirect that output to the chunk file used by the indexer:
+
+```bash
+python "AI/02-RAG/13-RAG with LangChain/text_splitter.py" > "AI/02-RAG/13-RAG with LangChain/lc-chunks.json"
+```
+
+The splitter tries natural text boundaries, so chunk sizes are targets and
+the actual overlap depends on where those boundaries fall. The task is to split
+the deployment guide even though it has no blank lines; the resulting chunks
+keep the source order.
+
+![Example chunks from the splitter](<./13-RAG with LangChain/screenshots/splitter-output.png>)
+
+![Task: split the deployment guide with LangChain](<./13-RAG with LangChain/screenshots/split-runbook-task.png>)
+
+### Index chunks and retrieve documents
+
+[`lc-vector_store.py`](<./13-RAG with LangChain/lc-vector_store.py>) reads
+`lc-chunks.json`, embeds the text with `text-embedding-3-small`, and saves it
+in the lesson's persistent `lc-store/` directory. The store is local generated
+data and is excluded from Git. Run indexing after creating the chunks:
+
+```bash
+python "AI/02-RAG/13-RAG with LangChain/lc-vector_store.py"
+```
+
+The index script is intended to run once for a fresh store. It uses
+`Chroma.from_texts()` with generated IDs, so rerunning it against the same
+store can add duplicate entries. If the source changes, use a fresh store or
+intentionally replace the old generated database after backing it up.
+
+The small retrieval exercise shown in the screenshot starts with four inline
+operations notes. The runnable index script instead reads the deployment
+guide chunks from `lc-chunks.json`. In either case, the retriever is created
+with `k=2`; calling `retriever.invoke(question)` embeds the question, searches
+Chroma, and returns `Document` objects. Read each result's text from
+`doc.page_content`:
+
+```python
+retriever = store.as_retriever(search_kwargs={"k": 2})
+results = retriever.invoke("How often do we back up the database?")
+
+for doc in results:
+    print(doc.page_content)
+```
+
+In that practice collection, the matching note says that database backups
+run nightly at 2am and are kept for 30 days.
+
+![LangChain Chroma retriever example](<./13-RAG with LangChain/screenshots/retriever-example.png>)
+
+### Connect retrieval to a grounded answer
+
+[`lc-rag.py`](<./13-RAG with LangChain/lc-rag.py>) opens the persisted store,
+retrieves up to four chunks, joins their text into a context, fills a
+`ChatPromptTemplate`, and sends the prompt to `ChatOpenAI`. Its instruction
+limits the answer to the document and specifies a refusal when the evidence
+does not contain the answer.
+
+Run the end-to-end example from the repository root:
+
+```bash
+python "AI/02-RAG/13-RAG with LangChain/lc-rag.py"
+```
+
+The script asks two questions and writes their answers to the ignored
+`lc-answers/rollout.txt` and `lc-answers/oncall.txt` files. The handbook
+contains the rollout schedule: five percent of traffic, then half, then all,
+with ten minutes of monitoring between waves. It does not say who is on call
+this week, so the grounded answer should decline to guess.
+
+![Example grounded answer and refusal in the inline-operations demo](<./13-RAG with LangChain/screenshots/langchain-rag-answer-results.png>)
+
+![Task: build the full RAG chain](<./13-RAG with LangChain/screenshots/build-rag-chain-task.png>)
+
+![Quick check for the LangChain retriever](<./13-RAG with LangChain/screenshots/retriever-quick-check.png>)
