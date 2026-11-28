@@ -1,6 +1,6 @@
 # Retrieval-augmented generation (RAG)
 
-Follow these thirteen lessons in order to build a simple RAG workflow, from the
+Follow these fourteen lessons in order to build a simple RAG workflow, from the
 problem it solves to a complete pipeline that retrieves evidence and
 generates a grounded answer. Lesson folders keep the supporting code, data,
 and screenshots together; this is the chapter's single README and learning
@@ -23,6 +23,7 @@ path.
 | 11 | [RAG on Chroma](#11-rag-on-chroma) | [`index.py`](<./11-RAG on Chroma/index.py>), [`answer.py`](<./11-RAG on Chroma/answer.py>), [`itpolicy.txt`](<./11-RAG on Chroma/itpolicy.txt>) |
 | 12 | [Evaluating RAG](#12-evaluating-rag) | [`evaluate-rag.py`](<./12-Evaluating RAG/evaluate-rag.py>), [`evaluate-scoring.py`](<./12-Evaluating RAG/evaluate-scoring.py>), [retrieval results](<./12-Evaluating RAG/rag-output.json>), [answer results](<./12-Evaluating RAG/answer-eval.json>) |
 | 13 | [RAG with LangChain](#13-rag-with-langchain) | [`text_splitter.py`](<./13-RAG with LangChain/text_splitter.py>), [`lc-vector_store.py`](<./13-RAG with LangChain/lc-vector_store.py>), [`lc-rag.py`](<./13-RAG with LangChain/lc-rag.py>) |
+| 14 | [Project Docs Q&A](#14-project-docs-qa) | [`index_docs.py`](<./14-Project-Docs-QA/docsbot/index_docs.py>), [`ask_docs.py`](<./14-Project-Docs-QA/docsbot/ask_docs.py>), [source documents](<./14-Project-Docs-QA/docs/>) |
 
 ## Before you start
 
@@ -773,3 +774,63 @@ this week, so the grounded answer should decline to guess.
 ![Task: build the full RAG chain](<./13-RAG with LangChain/screenshots/build-rag-chain-task.png>)
 
 ![Quick check for the LangChain retriever](<./13-RAG with LangChain/screenshots/retriever-quick-check.png>)
+
+## 14. Project Docs Q&A
+
+This project puts the RAG steps together for a small project-document
+assistant. It reads Markdown files from `docs/`, splits them into overlapping
+chunks, embeds the chunks, and stores them in a local Chroma database. A
+question is embedded and matched to the most relevant chunks before the
+answer model responds using only that retrieved context.
+
+The lesson's four source files cover [deploys](<./14-Project-Docs-QA/docs/deploys.md>),
+[backups](<./14-Project-Docs-QA/docs/backups.md>),
+[access](<./14-Project-Docs-QA/docs/access.md>), and
+[incidents](<./14-Project-Docs-QA/docs/incidents.md>). The main project files
+are [`index_docs.py`](<./14-Project-Docs-QA/docsbot/index_docs.py>) for
+building the index and [`ask_docs.py`](<./14-Project-Docs-QA/docsbot/ask_docs.py>)
+for answering questions.
+
+### Prepare and index the documents
+
+The seed script creates the four example Markdown files. Run it from anywhere
+using its path from the repository root:
+
+```bash
+bash "AI/02-RAG/14-Project-Docs-QA/init.sh"
+```
+
+It overwrites those example files if they already exist, so do not rerun it
+after editing the documents unless you want to restore the starter content.
+
+Index the documents:
+
+```bash
+python "AI/02-RAG/14-Project-Docs-QA/docsbot/index_docs.py"
+```
+
+The indexer reads the Markdown files in sorted order, uses
+`RecursiveCharacterTextSplitter` with a 300-character chunk size and 50
+characters of overlap, and stores the embeddings in
+`docsbot/chroma/`. The Chroma directory is generated local data and is
+excluded from Git. Re-indexing intentionally removes and rebuilds that
+directory to avoid duplicate chunks.
+
+### Ask questions
+
+Pass one question as a quoted command-line argument:
+
+```bash
+python "AI/02-RAG/14-Project-Docs-QA/docsbot/ask_docs.py" "When does the web app deploy?"
+```
+
+The answer should report Monday and Thursday at 14:00 UTC. Other useful
+questions include when backups run and how long they are kept, or what
+production access requires. To check grounding, ask for information that is
+not in the source files, such as the office Wi-Fi password; the prompt should
+instruct the model to say the documents do not contain the answer.
+
+`ask_docs.py` retrieves the top two chunks, joins their text, and supplies
+that context and the question to a `ChatPromptTemplate`. The prompt restricts
+the answer to the documents; retrieval alone does not guarantee that a
+returned chunk is relevant.
