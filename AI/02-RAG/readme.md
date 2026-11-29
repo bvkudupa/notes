@@ -1,6 +1,6 @@
 # Retrieval-augmented generation (RAG)
 
-Follow these fifteen lessons in order to build a simple RAG workflow, from the
+Follow these sixteen lessons in order to build a simple RAG workflow, from the
 problem it solves to a complete pipeline that retrieves evidence and
 generates a grounded answer. Lesson folders keep the supporting code, data,
 and screenshots together; this is the chapter's single README and learning
@@ -25,6 +25,7 @@ path.
 | 13 | [RAG with LangChain](#13-rag-with-langchain) | [`text_splitter.py`](<./13-RAG with LangChain/text_splitter.py>), [`lc-vector_store.py`](<./13-RAG with LangChain/lc-vector_store.py>), [`lc-rag.py`](<./13-RAG with LangChain/lc-rag.py>) |
 | 14 | [Project Docs Q&A](#14-project-docs-qa) | [`index_docs.py`](<./14-Project-Docs-QA/docsbot/index_docs.py>), [`ask_docs.py`](<./14-Project-Docs-QA/docsbot/ask_docs.py>), [source documents](<./14-Project-Docs-QA/docs/>) |
 | 15 | [Project Support Assistant](#15-project-support-assistant) | [`support-index.py`](./15-Project-Support-Assistant/support-index.py), [`support-assistant.py`](./15-Project-Support-Assistant/support-assistant.py), [knowledge base](./15-Project-Support-Assistant/kb/), [tickets](./15-Project-Support-Assistant/tickets/) |
+| 16 | [Project Runbook Assistant](#16-project-runbook-assistant) | [`assistant.py`](./16-Project-Runbook-Assistant/runbook-assistant/assistant.py), [runbook](./16-Project-Runbook-Assistant/runbook.md) |
 
 ## Before you start
 
@@ -903,3 +904,62 @@ and writes it to a matching file in `replies/`, such as
 [`ticket-1.txt`](./15-Project-Support-Assistant/replies/ticket-1.txt). The
 prompt helps keep replies grounded, but it does not guarantee that the
 retrieved context is relevant or that every generated answer is correct.
+
+## 16. Project Runbook Assistant
+
+This project applies RAG to an operations runbook. It indexes the Markdown
+runbook, retrieves the two most relevant chunks for a question, and asks
+`gpt-4o-mini` to answer using only that context. The starter
+[payments runbook](./16-Project-Runbook-Assistant/runbook.md) covers deploy
+windows, worker restarts, queue scaling, certificate renewal, and log handling.
+
+The project uses the LangChain packages from
+[Lesson 13](#13-rag-with-langchain). If they are not installed yet, run:
+
+```bash
+python -m pip install langchain-openai langchain-chroma langchain-text-splitters python-dotenv
+```
+
+Set `OPENAI_API_KEY` as described in [Before you start](#before-you-start)
+or provide it in the repository's `.env` file.
+
+### Prepare the runbook
+
+From the repository root, run:
+
+```bash
+bash "AI/02-RAG/16-Project-Runbook-Assistant/init.sh"
+```
+
+The script writes the starter content to `runbook.md` beside the
+`runbook-assistant/` directory. It overwrites that file, so do not rerun it
+after editing the runbook unless you want to restore the starter content.
+
+### Build or rebuild the index
+
+Run the assistant's indexing mode from the repository root:
+
+```bash
+python "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant/assistant.py" --index
+```
+
+The indexer reads Markdown files in sorted order, splits their contents into
+300-character chunks with 50 characters of overlap, and embeds them with
+`text-embedding-3-small`. It deletes and rebuilds the generated Chroma
+database under `runbook-assistant/chroma/`. Rebuild after changing the
+runbook. The database is local generated data and is excluded from Git.
+
+### Ask a runbook question
+
+After building the index, pass a question in quotes:
+
+```bash
+python "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant/assistant.py" "When does the payments service deploy?"
+```
+
+The retriever returns the top two chunks and the prompt asks the model to
+answer from those documents or say that they do not contain the answer. The
+reply is printed in the terminal. For example, ask about deployment timing,
+the queue threshold, or what to do if certificate renewal fails. A grounded
+prompt does not guarantee that retrieval found relevant instructions or that
+the generated answer is correct.
