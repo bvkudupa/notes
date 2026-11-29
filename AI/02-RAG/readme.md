@@ -1,6 +1,6 @@
 # Retrieval-augmented generation (RAG)
 
-Follow these fourteen lessons in order to build a simple RAG workflow, from the
+Follow these fifteen lessons in order to build a simple RAG workflow, from the
 problem it solves to a complete pipeline that retrieves evidence and
 generates a grounded answer. Lesson folders keep the supporting code, data,
 and screenshots together; this is the chapter's single README and learning
@@ -24,6 +24,7 @@ path.
 | 12 | [Evaluating RAG](#12-evaluating-rag) | [`evaluate-rag.py`](<./12-Evaluating RAG/evaluate-rag.py>), [`evaluate-scoring.py`](<./12-Evaluating RAG/evaluate-scoring.py>), [retrieval results](<./12-Evaluating RAG/rag-output.json>), [answer results](<./12-Evaluating RAG/answer-eval.json>) |
 | 13 | [RAG with LangChain](#13-rag-with-langchain) | [`text_splitter.py`](<./13-RAG with LangChain/text_splitter.py>), [`lc-vector_store.py`](<./13-RAG with LangChain/lc-vector_store.py>), [`lc-rag.py`](<./13-RAG with LangChain/lc-rag.py>) |
 | 14 | [Project Docs Q&A](#14-project-docs-qa) | [`index_docs.py`](<./14-Project-Docs-QA/docsbot/index_docs.py>), [`ask_docs.py`](<./14-Project-Docs-QA/docsbot/ask_docs.py>), [source documents](<./14-Project-Docs-QA/docs/>) |
+| 15 | [Project Support Assistant](#15-project-support-assistant) | [`support-index.py`](./15-Project-Support-Assistant/support-index.py), [`support-assistant.py`](./15-Project-Support-Assistant/support-assistant.py), [knowledge base](./15-Project-Support-Assistant/kb/), [tickets](./15-Project-Support-Assistant/tickets/) |
 
 ## Before you start
 
@@ -834,3 +835,71 @@ instruct the model to say the documents do not contain the answer.
 that context and the question to a `ChatPromptTemplate`. The prompt restricts
 the answer to the documents; retrieval alone does not guarantee that a
 returned chunk is relevant.
+
+## 15. Project Support Assistant
+
+This project uses RAG to draft answers to customer-support tickets. It reads
+Markdown articles from the `kb/` folder, splits them into overlapping chunks,
+and stores their embeddings in a local Chroma database. It then reads each
+ticket from `tickets/`, retrieves the two most relevant chunks, and asks a chat
+model to answer using only that context. Generated replies are saved in
+`replies/`.
+
+The knowledge base covers [refunds](./15-Project-Support-Assistant/kb/article-1.md),
+[account deletion](./15-Project-Support-Assistant/kb/article-2.md),
+[subscription changes](./15-Project-Support-Assistant/kb/article-3.md), and
+[data exports](./15-Project-Support-Assistant/kb/article-4.md). The three
+sample tickets are [ticket 1](./15-Project-Support-Assistant/tickets/ticket-1.txt),
+[ticket 2](./15-Project-Support-Assistant/tickets/ticket-2.txt), and
+[ticket 3](./15-Project-Support-Assistant/tickets/ticket-3.txt).
+
+### Prepare the support data
+
+This project uses the LangChain packages from [Lesson 13](#13-rag-with-langchain).
+If they are not installed yet, run:
+
+```bash
+python -m pip install langchain-openai langchain-chroma langchain-text-splitters python-dotenv
+```
+
+Seed the knowledge base and ticket files:
+
+```bash
+bash "AI/02-RAG/15-Project-Support-Assistant/init.sh"
+```
+
+The script overwrites the four sample articles and three sample tickets. Do
+not rerun it after editing those files unless you want to restore the starter
+content. Set `OPENAI_API_KEY` as described in [Before you start](#before-you-start)
+or provide it in the repository's `.env` file.
+
+### Build the knowledge index
+
+Run the indexer from the repository root:
+
+```bash
+python "AI/02-RAG/15-Project-Support-Assistant/support-index.py"
+```
+
+The indexer reads the Markdown articles in sorted order, splits them into
+300-character chunks with 50 characters of overlap, embeds them with
+`text-embedding-3-small`, and saves them in the project's `chroma/` directory.
+That directory contains generated local data. Re-running the indexer deletes
+and rebuilds it, so run this step again after changing the knowledge-base
+articles.
+
+### Generate ticket replies
+
+After building the index, run:
+
+```bash
+python "AI/02-RAG/15-Project-Support-Assistant/support-assistant.py"
+```
+
+The assistant retrieves up to two chunks for each ticket and uses
+`gpt-4o-mini` with a prompt that says to answer from the retrieved documents
+or report that the documents do not contain the answer. It prints each reply
+and writes it to a matching file in `replies/`, such as
+[`ticket-1.txt`](./15-Project-Support-Assistant/replies/ticket-1.txt). The
+prompt helps keep replies grounded, but it does not guarantee that the
+retrieved context is relevant or that every generated answer is correct.
