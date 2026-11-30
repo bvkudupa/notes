@@ -4,14 +4,15 @@ This chapter introduces the Forward Deployed Engineer: an engineer who works
 with a customer to find a useful problem, build and measure a solution using
 the customer's data and systems, and help the solution survive after handover.
 Lesson 1 introduces the role, its responsibilities, and how it differs from
-an ML engineer and a solutions architect. The engagement lifecycle will be
-added as lesson 2 when its notes are ready.
+an ML engineer and a solutions architect. Lesson 2 follows a customer
+engagement from discovery through prototype, pilot, and handoff.
 
 ## Learning path
 
 | Step | Lesson | Materials |
 | --- | --- | --- |
 | 1 | [What an FDE Does](#1-what-an-fde-does) | [Responsibilities](./01-What-an-FDE-Does/screenshots/fde-responsibilities.png), [typical day](./01-What-an-FDE-Does/screenshots/typical-fde-day.png), [role quiz](./01-What-an-FDE-Does/screenshots/fde-role-quiz.png), [role boundaries](./01-What-an-FDE-Does/screenshots/role-boundaries.png), [model-quality quiz](./01-What-an-FDE-Does/screenshots/model-quality-ownership-quiz.png) |
+| 2 | [The Engagement Lifecycle](#2-the-engagement-lifecycle) | [Four stages](./02-The-Engagement-Lifecycle/screenshots/four-engagement-stages.png), [stage exit artifacts](./02-The-Engagement-Lifecycle/screenshots/stage-exit-artifacts.png) |
 
 ## 1. What an FDE Does
 
@@ -92,3 +93,60 @@ the model. This separates solution-layer improvements from model-layer work
 without abandoning the customer or trying to retrain the model alone.
 
 ![Quiz about responding to a model-quality problem for a rare insurance policy type](./01-What-an-FDE-Does/screenshots/model-quality-ownership-quiz.png)
+
+## 2. The Engagement Lifecycle
+
+A customer engagement can be organized into four stages: discovery, prototype,
+pilot, and hardening and handoff. The example below spans twelve weeks. Treat
+the week numbers as an illustrative schedule rather than a fixed duration for
+every customer or project.
+
+![An example twelve-week engagement across discovery, prototype, pilot, and hardening and handoff](./02-The-Engagement-Lifecycle/screenshots/four-engagement-stages.png)
+
+### Stage 1: Discovery (weeks 1-2)
+
+Interview support agents, read real tickets, and investigate what customer
+data is available. The stage's output is not code; it is one selected use case
+with a written success measure. For example: “Answer agents' questions about
+tariff rules, targeting 85 percent correct answers.”
+
+Discovery is an early decision point. If no useful use case can be found, the
+team can stop or rethink the proposal before investing in the rest of the
+engagement.
+
+### Stage 2: Prototype (weeks 3-5)
+
+Build the smallest version that works on real customer data. It does not need
+to be polished. The goal is to find out whether the idea works with the
+customer's actual documents and to give people something concrete to react to.
+The stage should end with a demonstration using real data.
+
+### Stage 3: Pilot (weeks 6-9)
+
+Put the system in front of a small group of real users, such as ten support
+agents, during their normal work. Measure answer correctness, where the system
+fails, and whether agents return to it. The pilot produces evidence to decide
+whether the solution is worth taking further. If its numbers are poor, address
+that before investing in hardening.
+
+### Stage 4: Hardening and handoff (weeks 10-12)
+
+Add the operational pieces that make the solution safe to leave behind:
+cost limits, logging, guardrails, and documentation. Train the customer's
+engineers until they can run the system without the FDE. A successful handoff
+has a named owner.
+
+![Each stage has a concrete exit artifact: a written use case, a real-data demo, a numbers report, and a named owner](./02-The-Engagement-Lifecycle/screenshots/stage-exit-artifacts.png)
+
+### Use stage exits to guide decisions
+
+Each stage should produce evidence that can be checked: a written use case,
+a demo on real data, a report of pilot results, or a named owner. These are
+useful decision points, not paperwork for its own sake. They let the team
+identify problems early—for example, a weak use case during discovery or poor
+pilot results—rather than spending the full engagement on a solution that
+does not work. If someone wants to skip ahead, agree on the evidence needed
+to move on, such as a successful real-data demo or a pilot report. Hardening
+and handoff also deserve time: the prototype may be the most visible stage,
+but operational readiness is what helps the solution remain useful after the
+FDE leaves.
