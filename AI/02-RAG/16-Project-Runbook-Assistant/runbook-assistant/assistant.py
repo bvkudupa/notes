@@ -10,7 +10,7 @@ from langchain_core.prompts import ChatPromptTemplate
 script_dir = Path(__file__).resolve().parent
 chroma_dir = script_dir/"chroma"
 runbook_dir = script_dir.parent
-model_name = "gpt-4o-mini"
+model_name = "gpt-6-astra-healthcare"
 
 load_dotenv()
 
