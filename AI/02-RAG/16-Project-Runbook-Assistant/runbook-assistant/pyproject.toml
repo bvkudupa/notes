@@ -1,0 +1,11 @@
+[project]
+name = "runbook-assistant"
+version = "0.1.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "langchain-chroma",
+    "langchain-core",
+    "langchain-openai",
+    "langchain-text-splitters",
+    "python-dotenv",
+]

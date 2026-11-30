@@ -84,6 +84,10 @@ chat_model = ChatOpenAI(model=model_name)
 
 prompt = ChatPromptTemplate.from_template(
     "Answer using only the document below. "
+    "When the document gives a numeric threshold, compare it with the "
+    "value in the question and apply the documented instructions if the "
+    "condition is met. Do not say the answer is missing when the document "
+    "contains applicable instructions. "
     "If the document doesn't answer the question, say: "
     "This document does not contain the answer for this question.\n\n"
     "Document: \n{context}\n\n" 
@@ -93,6 +97,9 @@ prompt = ChatPromptTemplate.from_template(
 def rag_chain(question):
     docs = retriever.invoke(question)
     context = "\n\n".join(doc.page_content for doc in docs)
+    print("Retrieved context: ")
+    print(context)
+    print()
     messages = prompt.invoke({"context": context, "question": question})
     return chat_model.invoke(messages).content
 

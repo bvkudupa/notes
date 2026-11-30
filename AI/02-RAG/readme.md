@@ -46,6 +46,107 @@ provider, set it to that provider's API base URL. Keep credentials out of
 source files and commits. Embedding and chat examples make live API requests
 and may incur usage charges.
 
+### Quick `uv` reference
+
+The lessons below use different setup approaches. For hands-on `uv` practice,
+use it inside an individual runnable project's folder; each project can have
+its own `pyproject.toml`, `uv.lock`, and `.venv`. Do not initialize one project
+at the chapter root unless you intend to manage the whole chapter as a single
+project.
+
+#### Create a project
+
+For a new application, create a folder and initialize it:
+
+```bash
+mkdir my-project
+cd my-project
+uv init
+```
+
+`uv init` creates a basic application project. Add `--package` if you want an
+installable Python package with a `src/` layout. For an existing folder where
+you want to add `uv` without generating starter files, use `--bare`. This is
+enough when migrating an existing project: it creates only `pyproject.toml`.
+Use `--no-package` when initializing a simple application and you want to
+explicitly avoid installable-package setup:
+
+```bash
+uv init --no-package
+uv init --bare
+```
+
+To initialize the project with minimum-version metadata based on Python 3.12,
+pass `-p 3.12`:
+
+```bash
+uv init --bare -p 3.12
+```
+
+If you are migrating a project with a `requirements.txt`, initialize its
+folder with `uv init --bare`, then import and lock those dependencies:
+
+```bash
+uv add -r requirements.txt
+```
+
+#### Add dependencies and run code
+
+Add packages with `uv add`; it records them in `pyproject.toml` and updates
+`uv.lock`. Run scripts with `uv run`:
+
+```bash
+uv add langchain-openai python-dotenv
+uv run assistant.py "Ask a question"
+uv run python --version
+```
+
+Use `uv remove package-name` to remove a dependency. `uv add` updates the
+lockfile as dependencies change; use `uv lock` after editing dependency
+metadata by hand. Use `uv sync` to synchronize the project environment from
+its manifest and lockfile. To see what is installed in that environment, the
+`uv pip` compatibility commands can target its interpreter explicitly:
+
+```bash
+uv remove python-dotenv
+uv lock
+uv sync
+uv pip list --python .venv/bin/python
+uv pip freeze --python .venv/bin/python
+```
+
+#### Select and pin Python
+
+`uv init -p 3.12` sets the initial minimum Python version; it is not the same
+as pinning the interpreter used for local runs. To write or change the
+project's `.python-version` pin, run:
+
+```bash
+uv python pin 3.12
+```
+
+The `.python-version` file selects the Python version for local commands; it
+does not declare the full range of versions the project supports. Set that
+range separately in `pyproject.toml`, for example:
+
+```toml
+requires-python = ">=3.12,<3.15"
+```
+
+You can test a different supported interpreter with `uv run --python 3.14`.
+`uv` uses one `.venv` for the project, so switching between Python versions
+may replace that environment; the lockfile remains available to recreate it.
+
+#### Run a tool without adding it to the project
+
+Use `uv tool run` (also available as `uvx`) for one-off developer tools. Ruff
+checks the current directory by default; add `--fix` to apply safe fixes:
+
+```bash
+uv tool run ruff check .
+uv tool run ruff check . --fix
+```
+
 ## 1. The Problem RAG Solves
 
 A language model can answer general questions, but it does not automatically
@@ -913,11 +1014,12 @@ runbook, retrieves the two most relevant chunks for a question, and asks
 [payments runbook](./16-Project-Runbook-Assistant/runbook.md) covers deploy
 windows, worker restarts, queue scaling, certificate renewal, and log handling.
 
-The project uses the LangChain packages from
-[Lesson 13](#13-rag-with-langchain). If they are not installed yet, run:
+The project declares its dependencies in
+[`pyproject.toml`](./16-Project-Runbook-Assistant/runbook-assistant/pyproject.toml).
+From the repository root, sync the project environment with:
 
 ```bash
-python -m pip install langchain-openai langchain-chroma langchain-text-splitters python-dotenv
+uv sync --project "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant"
 ```
 
 Set `OPENAI_API_KEY` as described in [Before you start](#before-you-start)
@@ -940,7 +1042,7 @@ after editing the runbook unless you want to restore the starter content.
 Run the assistant's indexing mode from the repository root:
 
 ```bash
-python "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant/assistant.py" --index
+uv run --project "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant" assistant.py --index
 ```
 
 The indexer reads Markdown files in sorted order, splits their contents into
@@ -954,7 +1056,7 @@ runbook. The database is local generated data and is excluded from Git.
 After building the index, pass a question in quotes:
 
 ```bash
-python "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant/assistant.py" "When does the payments service deploy?"
+uv run --project "AI/02-RAG/16-Project-Runbook-Assistant/runbook-assistant" assistant.py "When does the payments service deploy?"
 ```
 
 The retriever returns the top two chunks and the prompt asks the model to
@@ -962,4 +1064,7 @@ answer from those documents or say that they do not contain the answer. The
 reply is printed in the terminal. For example, ask about deployment timing,
 the queue threshold, or what to do if certificate renewal fails. A grounded
 prompt does not guarantee that retrieval found relevant instructions or that
-the generated answer is correct.
+the generated answer is correct. If a question includes a number above a
+documented threshold, the prompt tells the model to apply the instructions
+for that threshold; for example, a queue backlog of 12,000 exceeds the
+runbook's 10,000-message threshold.
