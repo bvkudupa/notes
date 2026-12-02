@@ -10,7 +10,9 @@ introduces next-token generation, training versus inference, and why plausible
 model answers still need to be checked. Lesson 4 covers tokens, context
 windows, usage counts, and estimating model costs. Lesson 5 introduces the
 Python dictionary, list, file-reading, and counting skills used in later
-examples.
+examples. Lesson 6 makes chat-completion requests with `curl` and Python, reads
+the response and usage data, and introduces system messages for guiding an
+assistant.
 
 ## Learning path
 
@@ -21,6 +23,7 @@ examples.
 | 3 | [How LLMs Work](#3-how-llms-work) | [Next-token prediction](./03-How-LLMs-Work/screenshots/next-token-prediction.png), [training vs. inference](./03-How-LLMs-Work/screenshots/training-vs-inference.png), [hallucination process](./03-How-LLMs-Work/screenshots/hallucination-process.png), [runnable example](./03-How-LLMs-Work/repeat-next-token.py) |
 | 4 | [Tokens, Context, and Cost](#4-tokens-context-and-cost) | [Tokenization](./04-Tokens-Context-Cost/screenshots/what-is-a-token.png), [usage counts](./04-Tokens-Context-Cost/screenshots/usage-token-counts.png), [API usage example](./04-Tokens-Context-Cost/screenshots/api-usage-example.png), [context window](./04-Tokens-Context-Cost/screenshots/context-window-budget.png), [context limits](./04-Tokens-Context-Cost/screenshots/context-limit-explained.png), [cost calculation](./04-Tokens-Context-Cost/screenshots/token-cost-calculation.png) |
 | 5 | [Just Enough Python](#5-just-enough-python) | [`walk.py`](./05-Python-basics/walk.py), [`summarize.py`](./05-Python-basics/summarize.py), [`tickets.txt`](./05-Python-basics/tickets.txt) |
+| 6 | [Calling LLMs Over an API](#6-calling-llms-over-an-api) | [`curl` request](#send-a-request-with-curl), [`ask-load-balancer.py`](./06-Calling-LLMs-Over-an-API/ask-load-balancer.py), [`ask.py`](./06-Calling-LLMs-Over-an-API/ask.py), [system-message comparison](./06-Calling-LLMs-Over-an-API/ask-support-with-system.py), [message roles](./06-Calling-LLMs-Over-an-API/screenshots/chat-api-message-roles.png) |
 
 ## 1. What an FDE Does
 
@@ -499,3 +502,190 @@ python AI/03-FDE/05-Python-basics/summarize.py
 
 These are small examples, but the same basic operations are useful when
 inspecting API responses, logs, and customer-provided text.
+
+## 6. Calling LLMs Over an API
+
+A chat-completion request sends an HTTP POST to an API endpoint. It includes
+the endpoint address, headers for authentication and content type, and a JSON
+body containing the model and messages. The API returns JSON with the assistant
+response and, when available, usage information.
+
+![A chat request has an endpoint, headers, and a JSON body, and receives a JSON response](./06-Calling-LLMs-Over-an-API/screenshots/chat-request-anatomy.png)
+
+### Send a request with `curl`
+
+In the lab, `OPENAI_BASE_URL` and `OPENAI_API_KEY` are provided as environment
+variables. The following example asks a compatible chat-completions endpoint
+about the color of the sky and prints the assistant's text:
+
+```bash
+curl -s "$OPENAI_BASE_URL/v1/chat/completions" \
+  --oauth2-bearer "$OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "deepseek-v4-flash",
+    "messages": [
+      {"role": "user", "content": "What is the color of the sky?"}
+    ]
+  }' | jq -r '.choices[0].message.content'
+```
+
+`--oauth2-bearer "$OPENAI_API_KEY"` passes the value of the environment
+variable as a bearer token. The `$` matters: `"OPENAI_API_KEY"` without `$`
+would send that literal text instead of the key. Keep the key in the
+environment; do not paste it into a command or source file.
+
+The same authentication header can also be written explicitly:
+
+```bash
+-H "Authorization: Bearer $OPENAI_API_KEY"
+```
+
+`messages` is a list of message objects. Each message has a `role` describing
+who is speaking and `content` containing the text. Common roles include
+`user`, `assistant`, and `system`. For a multi-turn conversation, the
+application sends the relevant prior messages along with the next user
+message; the API does not automatically remember earlier calls.
+
+![Messages use roles such as user, assistant, and system, and the response includes answer text and usage](./06-Calling-LLMs-Over-an-API/screenshots/chat-api-message-roles.png)
+
+The returned JSON includes the assistant text at
+`choices[0].message.content`. A response may also include a `usage` object
+with prompt, completion, and total token counts. Use `jq` to inspect the whole
+response or just the usage field:
+
+```bash
+curl -s "$OPENAI_BASE_URL/v1/chat/completions" \
+  --oauth2-bearer "$OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "deepseek-v4-flash",
+    "messages": [
+      {"role": "user", "content": "In one sentence, what does a load balancer do?"}
+    ]
+  }' | jq '.'
+```
+
+The exact response fields and token accounting can vary by provider and
+model. Reasoning models may use generation budget for internal reasoning, so
+a very small output-token cap can leave no room for visible answer text. Check
+the provider and model documentation before setting a cap.
+
+### Make the same request with the Python SDK
+
+The OpenAI Python SDK can make the same compatible API request. It reads
+`OPENAI_API_KEY` and, when configured, `OPENAI_BASE_URL` from the environment;
+the client handles the HTTP request and converts the JSON response into
+objects with named attributes.
+
+![The Python SDK sends the chat request and exposes the response content and usage as object attributes](./06-Calling-LLMs-Over-an-API/screenshots/python-sdk-flow.png)
+
+The [ask-load-balancer.py](./06-Calling-LLMs-Over-an-API/ask-load-balancer.py)
+example asks for a one-sentence explanation and prints both the answer and
+total token count:
+
+```python
+from openai import OpenAI
+
+client = OpenAI()
+
+response = client.chat.completions.create(
+    model="deepseek-v4-flash",
+    messages=[
+        {
+            "role": "user",
+            "content": "In one sentence, what does a load balancer do?",
+        }
+    ],
+)
+
+print(response.choices[0].message.content)
+print(response.usage.total_tokens)
+```
+
+Run it from the repository root with:
+
+```bash
+python AI/03-FDE/06-Calling-LLMs-Over-an-API/ask-load-balancer.py
+```
+
+The [ask.py](./06-Calling-LLMs-Over-an-API/ask.py) example asks about
+containers and virtual machines:
+
+```python
+from openai import OpenAI
+
+client = OpenAI()
+
+response = client.chat.completions.create(
+    model="deepseek-v4-flash",
+    messages=[
+        {
+            "role": "user",
+            "content": (
+                "A junior engineer asks: what is the difference between "
+                "a container and a virtual machine? Answer in three sentences."
+            ),
+        }
+    ],
+)
+
+print(response.choices[0].message.content)
+print(response.usage)
+```
+
+The response text is available at `response.choices[0].message.content`;
+usage is available at `response.usage`. These attribute paths correspond to
+the keys and indexes used when inspecting the JSON as dictionaries and lists
+in lesson 5.
+
+Run the examples from the repository root after installing the `openai`
+package and setting the provider's environment variables:
+
+```bash
+python AI/03-FDE/06-Calling-LLMs-Over-an-API/ask.py
+```
+
+### Guide behavior with a system message
+
+A `system` message provides standing instructions for the assistant, while a
+`user` message contains the customer's request. Keep those roles separate: the
+application controls its system instructions, while user text can be
+arbitrary. System instructions guide the model but are not an unbreakable
+guarantee; test behavior and add appropriate application safeguards.
+
+![A system message sets guidance for the assistant while user messages carry customer questions](./06-Calling-LLMs-Over-an-API/screenshots/system-vs-user-messages.png)
+
+The [ask-support.py](./06-Calling-LLMs-Over-an-API/ask-support.py) script asks
+for help with a missing package without a system message. The
+[ask-support-with-system.py](./06-Calling-LLMs-Over-an-API/ask-support-with-system.py)
+version sends the same user question with instructions to identify as a
+Nordic Freight support assistant, answer in two sentences or less, and stay
+within shipping topics.
+
+![System instructions establish identity, style, and topic boundaries for later user messages](./06-Calling-LLMs-Over-an-API/screenshots/system-message-guidance.png)
+
+In one captured run, the unsteered answer gave a long checklist: track the
+package, check nearby locations, wait 24–48 hours, contact the carrier if it
+was marked delivered, and then contact the seller. It also suggested keeping
+the order and tracking numbers handy and using payment protection only as a
+last resort. That captured response used 94 prompt tokens and 284 completion
+tokens.
+
+With the system message, the captured answer was: “I’m sorry to hear your
+package hasn’t arrived—as a support assistant for Nordic Freight, please share
+your tracking number so I can check its status and resolve this for you right
+away.” That run used 59 prompt tokens and 42 completion tokens. Outputs and
+token counts vary between requests, but the example demonstrates how
+instructions can affect response style and length.
+
+Run both versions to compare:
+
+```bash
+python AI/03-FDE/06-Calling-LLMs-Over-an-API/ask-support.py
+python AI/03-FDE/06-Calling-LLMs-Over-an-API/ask-support-with-system.py
+```
+
+Prompt instructions are one part of an assistant's behavior. In a customer
+application, validate the actual output and enforce important boundaries in
+the application as well.
