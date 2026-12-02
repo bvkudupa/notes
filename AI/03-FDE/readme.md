@@ -8,7 +8,9 @@ an ML engineer and a solutions architect. Lesson 2 follows a customer
 engagement from discovery through prototype, pilot, and handoff. Lesson 3
 introduces next-token generation, training versus inference, and why plausible
 model answers still need to be checked. Lesson 4 covers tokens, context
-windows, usage counts, and estimating model costs.
+windows, usage counts, and estimating model costs. Lesson 5 introduces the
+Python dictionary, list, file-reading, and counting skills used in later
+examples.
 
 ## Learning path
 
@@ -18,6 +20,7 @@ windows, usage counts, and estimating model costs.
 | 2 | [The Engagement Lifecycle](#2-the-engagement-lifecycle) | [Four stages](./02-The-Engagement-Lifecycle/screenshots/four-engagement-stages.png), [stage exit artifacts](./02-The-Engagement-Lifecycle/screenshots/stage-exit-artifacts.png) |
 | 3 | [How LLMs Work](#3-how-llms-work) | [Next-token prediction](./03-How-LLMs-Work/screenshots/next-token-prediction.png), [training vs. inference](./03-How-LLMs-Work/screenshots/training-vs-inference.png), [hallucination process](./03-How-LLMs-Work/screenshots/hallucination-process.png), [runnable example](./03-How-LLMs-Work/repeat-next-token.py) |
 | 4 | [Tokens, Context, and Cost](#4-tokens-context-and-cost) | [Tokenization](./04-Tokens-Context-Cost/screenshots/what-is-a-token.png), [usage counts](./04-Tokens-Context-Cost/screenshots/usage-token-counts.png), [API usage example](./04-Tokens-Context-Cost/screenshots/api-usage-example.png), [context window](./04-Tokens-Context-Cost/screenshots/context-window-budget.png), [context limits](./04-Tokens-Context-Cost/screenshots/context-limit-explained.png), [cost calculation](./04-Tokens-Context-Cost/screenshots/token-cost-calculation.png) |
+| 5 | [Just Enough Python](#5-just-enough-python) | [`walk.py`](./05-Python-basics/walk.py), [`summarize.py`](./05-Python-basics/summarize.py), [`tickets.txt`](./05-Python-basics/tickets.txt) |
 
 ## 1. What an FDE Does
 
@@ -436,3 +439,63 @@ token rate limit was exceeded and reports a token limit and reset time; the
 provider's response details can vary.
 
 ![Example HTTP 429 response reporting a token-based rate limit](./04-Tokens-Context-Cost/screenshots/rate-limit-429-response.png)
+
+## 5. Just Enough Python
+
+These examples introduce the Python structures used to inspect model
+responses and work with small text files. A JSON object becomes a Python
+dictionary, and a JSON array becomes a Python list. Dictionaries store values
+under keys; lists store items in order and are accessed with indexes.
+
+### Read nested model-response data
+
+The [walk.py](./05-Python-basics/walk.py) example uses a dictionary containing
+a list of choices and nested dictionaries for the assistant message and token
+usage. Dictionary keys and list indexes let the code reach the content and
+add the two usage values:
+
+```python
+reply = {
+    "model": "deepseek-v4-flash",
+    "choices": [
+        {
+            "message": {
+                "role": "assistant",
+                "content": "Restart the nightly backup job on server db-02.",
+            },
+            "finish_reason": "stop",
+        }
+    ],
+    "usage": {"prompt_tokens": 180, "completion_tokens": 23},
+}
+
+print(reply["choices"][0]["message"]["content"])
+print(reply["usage"]["prompt_tokens"] + reply["usage"]["completion_tokens"])
+```
+
+`choices[0]` selects the first item in the choices list. The following keys
+navigate through its message dictionary to the assistant's text. The usage
+expression adds prompt and completion tokens, for a total of `203`.
+
+Run the example from the repository root with:
+
+```bash
+python AI/03-FDE/05-Python-basics/walk.py
+```
+
+### Read and inspect a text file
+
+The [summarize.py](./05-Python-basics/summarize.py) example reads
+[tickets.txt](./05-Python-basics/tickets.txt) from beside the script. It uses
+`splitlines()` to count the five ticket lines and `text.count("high")` to count
+occurrences of the lowercase text `high` (two in the sample). That search is
+case-sensitive and counts matching text, not structured priority fields.
+
+Run it from the repository root with:
+
+```bash
+python AI/03-FDE/05-Python-basics/summarize.py
+```
+
+These are small examples, but the same basic operations are useful when
+inspecting API responses, logs, and customer-provided text.
