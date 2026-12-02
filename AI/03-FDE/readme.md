@@ -7,7 +7,8 @@ Lesson 1 introduces the role, its responsibilities, and how it differs from
 an ML engineer and a solutions architect. Lesson 2 follows a customer
 engagement from discovery through prototype, pilot, and handoff. Lesson 3
 introduces next-token generation, training versus inference, and why plausible
-model answers still need to be checked.
+model answers still need to be checked. Lesson 4 covers tokens, context
+windows, usage counts, and estimating model costs.
 
 ## Learning path
 
@@ -16,6 +17,7 @@ model answers still need to be checked.
 | 1 | [What an FDE Does](#1-what-an-fde-does) | [Responsibilities](./01-What-an-FDE-Does/screenshots/fde-responsibilities.png), [typical day](./01-What-an-FDE-Does/screenshots/typical-fde-day.png), [role quiz](./01-What-an-FDE-Does/screenshots/fde-role-quiz.png), [role boundaries](./01-What-an-FDE-Does/screenshots/role-boundaries.png), [model-quality quiz](./01-What-an-FDE-Does/screenshots/model-quality-ownership-quiz.png) |
 | 2 | [The Engagement Lifecycle](#2-the-engagement-lifecycle) | [Four stages](./02-The-Engagement-Lifecycle/screenshots/four-engagement-stages.png), [stage exit artifacts](./02-The-Engagement-Lifecycle/screenshots/stage-exit-artifacts.png) |
 | 3 | [How LLMs Work](#3-how-llms-work) | [Next-token prediction](./03-How-LLMs-Work/screenshots/next-token-prediction.png), [training vs. inference](./03-How-LLMs-Work/screenshots/training-vs-inference.png), [hallucination process](./03-How-LLMs-Work/screenshots/hallucination-process.png), [runnable example](./03-How-LLMs-Work/repeat-next-token.py) |
+| 4 | [Tokens, Context, and Cost](#4-tokens-context-and-cost) | [Tokenization](./04-Tokens-Context-Cost/screenshots/what-is-a-token.png), [usage counts](./04-Tokens-Context-Cost/screenshots/usage-token-counts.png), [API usage example](./04-Tokens-Context-Cost/screenshots/api-usage-example.png), [context window](./04-Tokens-Context-Cost/screenshots/context-window-budget.png), [context limits](./04-Tokens-Context-Cost/screenshots/context-limit-explained.png), [cost calculation](./04-Tokens-Context-Cost/screenshots/token-cost-calculation.png) |
 
 ## 1. What an FDE Does
 
@@ -296,3 +298,141 @@ Later topics cover practical defenses: provide the relevant facts in context,
 make the system cite its sources, and measure how often it answers correctly.
 For now, the FDE mindset is to check confident-sounding answers, collect
 concrete failure examples, and avoid promising a system that cannot be wrong.
+
+## 4. Tokens, Context, and Cost
+
+This lesson explains how text becomes tokens, how a model's context window
+limits a request, and how token usage turns into API cost. These are practical
+things an FDE needs to estimate before sending customer data to a model.
+
+### What a token is
+
+Models process text as tokens, not as whole words or individual letters.
+Common short words may each be one token, while longer or less common words
+may be split into several pieces. The exact pieces depend on the tokenizer used
+by the model.
+
+![Text is split into tokens, which may be whole words or word pieces](./04-Tokens-Context-Cost/screenshots/what-is-a-token.png)
+
+A rough English-language estimate is about four characters per token, or
+roughly 75 words per 100 tokens. Treat this only as a planning estimate: code,
+unusual vocabulary, punctuation, and other languages can tokenize quite
+differently. When a customer asks how large something is, translate the
+question into tokens because model limits, API prices, and throughput are
+usually expressed in tokens.
+
+### Read the API's usage counts
+
+An API response commonly includes a `usage` object. For chat completions, it
+may look like this:
+
+```json
+{
+  "usage": {
+    "prompt_tokens": 21,
+    "completion_tokens": 148,
+    "total_tokens": 169
+  }
+}
+```
+
+`prompt_tokens` counts the input sent to the model, `completion_tokens` counts
+the generated output, and `total_tokens` is their total. Exact fields and
+accounting details vary by provider and model. Use the response's usage data
+when you need measured counts instead of an estimate.
+
+![Input and generated text are counted separately and contribute to total token usage](./04-Tokens-Context-Cost/screenshots/usage-token-counts.png)
+
+For example, an OpenAI-compatible Chat Completions endpoint can return just
+the usage object through `jq`:
+
+```bash
+curl -s "$OPENAI_BASE_URL/v1/chat/completions" \
+  --oauth2-bearer "$OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-4.1-nano",
+    "max_tokens": 100,
+    "messages": [{"role": "user", "content": "Say hello."}]
+  }' | jq '.usage'
+```
+
+The model name and output-token parameter are examples; check the provider's
+documentation for the endpoint and parameter names supported by your model.
+Keep API credentials in environment variables, not in the command or source
+file.
+
+![A sample API request and usage object showing prompt, completion, and total tokens](./04-Tokens-Context-Cost/screenshots/api-usage-example.png)
+
+### The context window is a shared limit
+
+A model's context window is the amount of token content it can handle in one
+request. The input and generated output share this budget. The input can
+include instructions, conversation history, and documents; the output needs
+room too. Some models also account for internal reasoning or other tokens in
+provider-specific ways.
+
+![Instructions, documents, a question, and room for the answer all use the same context window](./04-Tokens-Context-Cost/screenshots/context-window-budget.png)
+
+A 128,000-token context window is sometimes described as roughly 200 pages,
+but page counts vary greatly with formatting and content. Use a tokenizer or
+measured API usage for real estimates. Sending a request beyond the model's
+supported context limit is generally rejected rather than gracefully shortened.
+
+![A request that exceeds the model's token limit fails; large inputs need selection and management](./04-Tokens-Context-Cost/screenshots/context-limit-explained.png)
+
+This matters in customer work: a contract may be dozens of pages and a support
+history may contain thousands of messages. Pasting everything into every
+prompt can exceed the limit. Retrieval-augmented generation selects relevant
+parts of a larger collection, and long conversations need a strategy for
+retaining, dropping, or summarizing older messages.
+
+Staying under the context limit is not the only goal. More input also costs
+more and can make it harder for the model to focus on the relevant details.
+Prefer a smaller, relevant context over a large prompt containing everything.
+
+### Estimate the cost
+
+Providers commonly charge separately for input and output tokens, with prices
+often quoted per one million tokens. The values below are illustrative examples
+from the lesson material, not guaranteed current prices:
+
+| Model | Input per 1M tokens | Output per 1M tokens |
+| --- | ---: | ---: |
+| `deepseek-v4-flash` | $0.10 | $0.40 |
+| `deepseek-v4-pro` | $1.20 | $4.80 |
+
+![Illustrative per-million input and output prices and the token-cost formula](./04-Tokens-Context-Cost/screenshots/token-cost-calculation.png)
+
+Use the usage counts from a response and the price sheet for the exact model:
+
+```text
+input cost  = prompt_tokens     / 1,000,000 * input price per 1M
+output cost = completion_tokens / 1,000,000 * output price per 1M
+total cost  = input cost + output cost
+```
+
+For 8,000 prompt tokens and 500 completion tokens on the illustrative Flash
+prices:
+
+```text
+Input:  8,000 / 1,000,000 * $0.10 = $0.0008
+Output:   500 / 1,000,000 * $0.40 = $0.0002
+Total:                              $0.0010
+```
+
+Output often costs more per token than input, but the ratio varies by model
+and provider. Model choice is therefore a cost decision as well as a quality
+decision.
+
+### Distinguish context errors from rate limits
+
+A terminal capture in the staging material showed an HTTP `429` response with
+a token-based limit. That is a provider rate-limit or quota response, not
+proof that the request exceeded the model's context window. These are separate
+limits: context errors concern the size of one request, while rate limits
+restrict usage over a period or service tier. The example response says the
+token rate limit was exceeded and reports a token limit and reset time; the
+provider's response details can vary.
+
+![Example HTTP 429 response reporting a token-based rate limit](./04-Tokens-Context-Cost/screenshots/rate-limit-429-response.png)
