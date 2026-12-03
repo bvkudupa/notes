@@ -1,0 +1,1 @@
+Summarize this incident in 2 bullet point with first line should contain the server name and second line should contain the current status

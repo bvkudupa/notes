@@ -1,0 +1,7 @@
+Tag each message using lowercase tags, comma separated, no spaces, square brackets, and nothing before or after the line. Allowed tags are [billing,login,bug,feature-request,other]
+
+Message: I'm charged twice for the same product
+Tags=[billing]
+
+Message: I have ordered 2 items from your website, but its showing only 1 and I m not able to login to fix it.
+Tags=[login, bug]

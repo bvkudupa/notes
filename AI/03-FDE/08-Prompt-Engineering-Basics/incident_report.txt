@@ -1,0 +1,5 @@
+At 02:14 the disk on web-14 filled up because the nginx access
+log was not rotating. Requests started failing with 500 errors around
+02:20. The on-call engineer cleared old logs at 02:41 and re-enabled
+logrotate. Service was confirmed healthy at 02:55. A permanent fix for
+the logrotate config is still pending.

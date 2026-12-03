@@ -12,7 +12,10 @@ windows, usage counts, and estimating model costs. Lesson 5 introduces the
 Python dictionary, list, file-reading, and counting skills used in later
 examples. Lesson 6 makes chat-completion requests with `curl` and Python, reads
 the response and usage data, and introduces system messages for guiding an
-assistant.
+assistant. Lesson 7 starts from the workload and uses evidence to choose among
+fast, cheap, and more capable models instead of selecting the largest model by default.
+Lesson 8 teaches clear prompt instructions, few-shot examples, strict output formats,
+and validation for production workloads.
 
 ## Learning path
 
@@ -24,6 +27,8 @@ assistant.
 | 4 | [Tokens, Context, and Cost](#4-tokens-context-and-cost) | [Tokenization](./04-Tokens-Context-Cost/screenshots/what-is-a-token.png), [usage counts](./04-Tokens-Context-Cost/screenshots/usage-token-counts.png), [API usage example](./04-Tokens-Context-Cost/screenshots/api-usage-example.png), [context window](./04-Tokens-Context-Cost/screenshots/context-window-budget.png), [context limits](./04-Tokens-Context-Cost/screenshots/context-limit-explained.png), [cost calculation](./04-Tokens-Context-Cost/screenshots/token-cost-calculation.png) |
 | 5 | [Just Enough Python](#5-just-enough-python) | [`walk.py`](./05-Python-basics/walk.py), [`summarize.py`](./05-Python-basics/summarize.py), [`tickets.txt`](./05-Python-basics/tickets.txt) |
 | 6 | [Calling LLMs Over an API](#6-calling-llms-over-an-api) | [`curl` request](#send-a-request-with-curl), [`ask-load-balancer.py`](./06-Calling-LLMs-Over-an-API/ask-load-balancer.py), [`ask.py`](./06-Calling-LLMs-Over-an-API/ask.py), [system-message comparison](./06-Calling-LLMs-Over-an-API/ask-support-with-system.py), [message roles](./06-Calling-LLMs-Over-an-API/screenshots/chat-api-message-roles.png) |
+| 7 | [Choosing a Model](#7-choosing-a-model) | [Model-selection checklist](./07-Choosing-a-model/screenshots/matching-model-to-use-case.png), [quality, latency, and cost](./07-Choosing-a-model/screenshots/quality-latency-cost-triangle.png), [`choose-model.sh`](./07-Choosing-a-model/choose-model.sh) |
+| 8 | [Prompt Engineering Basics](#8-prompt-engineering-basics) | [Vague-prompt lab](./08-Prompt-Engineering-Basics/screenshots/fix-vague-prompt-lab.png), [clear instructions](./08-Prompt-Engineering-Basics/screenshots/clear-instructions.png), [few-shot examples](./08-Prompt-Engineering-Basics/screenshots/few-shot-examples.png), [`fix-vague-prompt.py`](./08-Prompt-Engineering-Basics/fix_vague_prompt.py), [`ask.py`](./08-Prompt-Engineering-Basics/ask.py) |
 
 ## 1. What an FDE Does
 
@@ -689,3 +694,252 @@ python AI/03-FDE/06-Calling-LLMs-Over-an-API/ask-support-with-system.py
 Prompt instructions are one part of an assistant's behavior. In a customer
 application, validate the actual output and enforce important boundaries in
 the application as well.
+
+## 7. Choosing a Model
+
+Choosing a model is an FDE decision because the customer usually sees only
+quality: a demo of the largest model makes them want that model everywhere.
+An FDE knows that latency and cost matter too. Match the model to the workload,
+then prove the choice with real examples.
+
+![A checklist for matching a model to a workload](./07-Choosing-a-model/screenshots/matching-model-to-use-case.png)
+
+### Ask three questions per workload
+
+For each workload, start with these questions:
+
+1. **How hard is the call?** Sort tasks into easy, medium, and hard examples.
+   A message that needs a 502 explanation may be easy. A legal summary that a
+   lawyer must sign may be hard.
+2. **Is a human waiting for this answer?** If an answer is read interactively,
+   latency may matter immediately. For a nightly batch job, a slower answer
+   may be acceptable.
+3. **How many times per day does this run?** The volume turns even a small
+   per-call cost into a monthly cost. A simple task that runs 80,000 times
+   wants a fast, cheap model. A hard task that runs 40 times a day can afford
+   a more capable model.
+
+Easy, high-volume work usually points to a small model. Hard, low-volume work
+usually points to a larger model. Use evidence from the actual workload rather
+than a rule about model size alone.
+
+![The trade between quality, latency, and cost](./07-Choosing-a-model/screenshots/quality-latency-cost-triangle.png)
+
+### The three corners of the trade-off
+
+Every model sits somewhere in a triangle of three properties:
+
+| Corner | Meaning | Example trade-off |
+| --- | --- | --- |
+| Quality | How good the answer is, including reasoning, accuracy, and whether it follows instructions | A larger model may handle a harder task better |
+| Latency | How long the answer takes | A fast model gives the answer sooner |
+| Cost | What the provider charges per token and what a high volume costs each month | A small model may save real money at scale |
+
+You cannot maximize all three at once. A bigger model can give better answers,
+but it is usually slower and more expensive. A small model is fast and cheap,
+but it may struggle with hard problems.
+
+### Start cheap, upgrade with evidence
+
+In this lab, `deepseek-v4-flash` is the fast, cheap default. Try it on 20 real
+examples. If the answers are good enough, the job is finished and the customer
+keeps the lower cost.
+
+If the answers are not good enough, upgrade to `deepseek-v4-pro` and run the
+same 20 examples. The results show the actual quality difference instead of a
+feeling or a demo. Start with the cheaper model because downgrading later is
+rarely easy once an expensive model is already live.
+
+The [choose-model.sh](./07-Choosing-a-model/choose-model.sh) example sends a
+question to the model selected in the script:
+
+```bash
+#!/bin/bash
+
+model_name=deepseek-v4-pro #deepseek-v4-flash
+
+curl -s "$OPENAI_BASE_URL/v1/chat/completions" \
+  --oauth2-bearer "$OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "'${model_name}'","messages": [{"role":"user", "content":"Explain in 3 short bullet points why a web server returns 502 when its backend is down."}]}'
+```
+
+Set `model_name` to `deepseek-v4-flash` for the default fast, cheap test or
+`deepseek-v4-pro` for a deeper-reasoning comparison. Run the script from the
+repository root after setting `OPENAI_API_KEY` and `OPENAI_BASE_URL`:
+
+```bash
+bash AI/03-FDE/07-Choosing-a-model/choose-model.sh
+```
+
+Optional improvement: use separate, named shell variables for the API URL and
+prompt so the command is easier to read. Keep the same explicit model-selection
+step while making the request easier to maintain.
+
+It is normal to use different models in the same project. A classifier can use
+Flash while a report writer uses Pro. Nothing requires one model for every
+request. The final selection should come from the workload and measured results.
+
+## 8. Prompt Engineering Basics
+
+A prompt is an interface to a model. In a chat, an unclear answer can be
+followed by another turn. In a pipeline, the model's output may be read by a
+script, database, or Slack webhook, so the prompt must work consistently on the
+first try.
+
+![A lab for fixing a vague incident-summary prompt](./08-Prompt-Engineering-Basics/screenshots/fix-vague-prompt-lab.png)
+
+### A checklist for clear prompts
+
+When writing a prompt for a customer workload, cover these items:
+
+1. **Task:** say exactly what to do in one sentence.
+2. **Output shape:** give the number of bullets, lines, or sentences.
+3. **Must include:** name the fields or facts the reader needs.
+4. **Edge cases:** say what to do when input is empty, off topic, or missing a
+   field.
+
+Clear does not mean long. Ten precise lines are usually better than forty vague
+lines. Every extra sentence creates another interpretation the model can make.
+
+### The model follows exactly what you say
+
+A vague request such as `Summarize this incident` allows the model to choose
+length, format, tone, and included facts. The next email can add a new format,
+then the next one can change again. If the prompt does not specify how many
+bullets to produce, which server name to include, or what status to report, the
+model decides for itself.
+
+![Clear instructions specify a compact format and required fields](./08-Prompt-Engineering-Basics/screenshots/clear-instructions.png)
+
+The [fix_vague_prompt.py](./08-Prompt-Engineering-Basics/fix_vague_prompt.py)
+example reads an incident report and a summary prompt from files, then sends
+both to the model:
+
+```python
+from pathlib import Path
+
+inc_report = Path(__file__).resolve().parent / "incident_report.txt"
+summary_prompt = Path(__file__).resolve().parent / "prompt.txt"
+
+report = open(inc_report).read()
+prompt = open(summary_prompt).read()
+
+print(report)
+print()
+print(prompt)
+```
+
+The [prompt.txt](./08-Prompt-Engineering-Basics/prompt.txt) file makes the
+output contract explicit:
+
+```text
+Summarize this incident in 2 bullet points
+with the first line containing the server name
+and the second line containing the current status
+```
+
+Run it from the repository root after setting the provider environment
+variables:
+
+```bash
+python AI/03-FDE/08-Prompt-Engineering-Basics/fix_vague_prompt.py
+```
+
+### Teach by example when a rule is too fuzzy
+
+A few-shot prompt puts two or three solved input-and-output pairs before the real
+input. The examples carry both the task and the format, so the model can infer
+and follow the pattern more consistently.
+
+![Few-shot examples show both an input message and the expected priority](./08-Prompt-Engineering-Basics/screenshots/few-shot-examples.png)
+
+For example, instead of explaining urgency in several paragraphs, show short
+examples that classify a lost order as high priority and a cosmetic request as
+low priority. The model learns the pattern from the examples rather than relying
+only on a written description.
+
+A support-tag prompt can also teach an exact machine-readable format:
+
+![A support tag prompt with solved examples and a test message](./08-Prompt-Engineering-Basics/screenshots/teach-format-with-examples.png)
+
+The [tag-prompt.txt](./08-Prompt-Engineering-Basics/tag-prompt.txt) prompt
+starts with the format rule, lists the allowed tags, and provides two solved
+examples:
+
+```text
+Tag each message lowercase tags, comma separated, no spaces, square brackets,
+nothing before or after the line. Allowed tags are [billing,login,bug,feature-request,other]
+
+Message: I'm charged twice for the same product
+Tags=[billing]
+
+Message: I have ordered 2 items from your website, but its showing only 1 and I m not able to login to fix it.
+Tags=[login, bug]
+```
+
+The [ask.py](./08-Prompt-Engineering-Basics/ask.py) script sends
+[tag-prompt.txt](./08-Prompt-Engineering-Basics/tag-prompt.txt) as the system
+prompt and the test message from
+[message.txt](./08-Prompt-Engineering-Basics/message.txt) as the user prompt:
+
+```python
+lesson_folder = Path(__file__).resolve().parent
+sys_prompt = lesson_folder / "tag-prompt.txt"
+user_prompt = lesson_folder / "message.txt"
+
+report = open(user_prompt).read()
+prompt = open(sys_prompt).read()
+
+resp = client.chat.completions.create(
+    model="deepseek-v4-flash",
+    messages=[{"role": "system", "content": prompt},
+              {"role": "user", "content": report}]
+)
+
+print(resp.choices[0].message.content)
+```
+
+Run it from the repository root:
+
+```bash
+python AI/03-FDE/08-Prompt-Engineering-Basics/ask.py
+```
+
+### Control output format
+
+![Four techniques for controlling an exact output format](./08-Prompt-Engineering-Basics/screenshots/controlling-output-format.png)
+
+Use these techniques to make output easier for downstream software:
+
+- **State the format as a rule, not a wish.** A line such as `Reply with exactly
+  one line` is more specific than `Reply in a short format.`
+- **Show a template.** Give blanks or literal separators that the model fills
+  instead of asking it to invent a layout.
+- **Forbid extras.** State that no text may appear before or after the required
+  line, and list formatting characters the model must not add.
+- **Combine with few-shot examples.** Solved examples demonstrate the format
+  while a written rule explains which values are allowed.
+
+For a server-status summary, an exact template removes guessing:
+
+```text
+Reply in exactly this format:
+server-NAME
+status-up_or_down
+```
+
+A template removes layout decisions. The model fills the blanks instead of
+inventing sentences, headings, greetings, or explanations.
+
+### Test with the parser, not with your eyes
+
+A demo should be checked with the same tool that will consume the model output.
+If a script reads the line with `grep`, test the model reply with `grep` during
+development. An answer that looks right can have a trailing space or a blank
+line that breaks the pipeline.
+
+No prompt gets the format right 100% of the time. Prompt engineering may move a
+workflow close to 95% correctness, while the remaining cases need application
+validation and retries. Prompt quality is therefore the first control, not the
+only control.
