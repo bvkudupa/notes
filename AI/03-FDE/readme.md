@@ -29,6 +29,7 @@ and validation for production workloads.
 | 6 | [Calling LLMs Over an API](#6-calling-llms-over-an-api) | [`curl` request](#send-a-request-with-curl), [`ask-load-balancer.py`](./06-Calling-LLMs-Over-an-API/ask-load-balancer.py), [`ask.py`](./06-Calling-LLMs-Over-an-API/ask.py), [system-message comparison](./06-Calling-LLMs-Over-an-API/ask-support-with-system.py), [message roles](./06-Calling-LLMs-Over-an-API/screenshots/chat-api-message-roles.png) |
 | 7 | [Choosing a Model](#7-choosing-a-model) | [Model-selection checklist](./07-Choosing-a-model/screenshots/matching-model-to-use-case.png), [quality, latency, and cost](./07-Choosing-a-model/screenshots/quality-latency-cost-triangle.png), [`choose-model.sh`](./07-Choosing-a-model/choose-model.sh) |
 | 8 | [Prompt Engineering Basics](#8-prompt-engineering-basics) | [Vague-prompt lab](./08-Prompt-Engineering-Basics/screenshots/fix-vague-prompt-lab.png), [clear instructions](./08-Prompt-Engineering-Basics/screenshots/clear-instructions.png), [few-shot examples](./08-Prompt-Engineering-Basics/screenshots/few-shot-examples.png), [`fix-vague-prompt.py`](./08-Prompt-Engineering-Basics/fix_vague_prompt.py), [`ask.py`](./08-Prompt-Engineering-Basics/ask.py) |
+| 9 | [Prompts in Production](#9-prompts-in-production) | [System prompt structure](./09-Prompts-in-production/screenshots/system-prompt-as-product-surface.png), [model update playbook](./09-Prompts-in-production/screenshots/surviving-model-updates.png), [`ferry-agent.py`](./09-Prompts-in-production/ferry-agent.py), [`system-prompt.txt`](./09-Prompts-in-production/system-prompt.txt) |
 
 ## 1. What an FDE Does
 
@@ -943,3 +944,67 @@ No prompt gets the format right 100% of the time. Prompt engineering may move a
 workflow close to 95% correctness, while the remaining cases need application
 validation and retries. Prompt quality is therefore the first control, not the
 only control.
+
+## 9. Prompts in Production
+
+In production, a prompt is part of the product surface. Every call that uses
+the system prompt can be affected by unclear instructions, model behavior
+changes, or a new model version.
+
+![The system prompt is a product surface](./09-Prompts-in-production/screenshots/system-prompt-as-product-surface.png)
+
+A serious system prompt usually covers five areas:
+
+- **Identity:** who the assistant is and whose information or brand it
+  represents.
+- **Scope:** which tasks the assistant answers and which topics it does not
+  handle.
+- **Behavior rules:** tone, brevity, language, and other customer-facing
+  requirements.
+- **Refusals and escalation:** what to do at the edges, including handoff to a
+  human agent.
+- **Output rules:** exact formatting and any constraints for downstream
+  software.
+
+The [system-prompt.txt](./09-Prompts-in-production/system-prompt.txt) file
+defines a FerryWise support assistant with these sections. The
+[ferry-agent.py](./09-Prompts-in-production/ferry-agent.py) script loads the
+file and sends it as the system message:
+
+```python
+scr_dir = Path(__file__).resolve().parent
+sys_prompt = open(
+    scr_dir / "system-prompt.txt",
+    "r",
+    encoding="utf-8",
+).read()
+```
+
+Run it from the repository root:
+
+```bash
+python AI/03-FDE/09-Prompts-in-production/ferry-agent.py
+```
+
+Treat prompts as code. Put them in version control with the application,
+review prompt changes, and keep a clear history of which model and prompt
+combination was used for each release.
+
+### Survive model updates
+
+![A playbook for surviving model updates](./09-Prompts-in-production/screenshots/surviving-model-updates.png)
+
+Model updates can change format habits, tone, edge-case behavior, and refusal
+behavior even when the prompt does not change. The FDE playbook is:
+
+- **Pin the model version.** Use the provider's exact model name and do not
+  silently rely on an alias that might move to another release.
+- **Keep a test set.** Save real representative inputs and the known good
+  outputs in the prompt repository. This gives you a repeatable baseline.
+- **Rehearse the upgrade.** When a new model version appears, run the test set
+  against it. Fix the prompts and application validation if needed, then decide
+  whether to switch production.
+
+A model upgrade should not go directly to production. Switch only when the test
+set still passes the required behavior. If it does not, fix the prompts and
+application checks, test again, and only then promote the new model.
