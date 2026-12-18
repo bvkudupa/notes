@@ -1,8 +1,9 @@
 # Introduction to LangChain: Master the Basics
 
-This chapter introduces LangChain through five hands-on lessons. The examples compare
+This chapter introduces LangChain through six hands-on lessons. The examples compare
 the raw OpenAI SDK with LangChain abstractions, show provider switching, build reusable
-prompts, parse AI responses into Python data, and compose complete chains.
+prompts, parse AI responses into Python data, compose complete chains, and compare prompt
+engineering techniques.
 
 ## Learning path
 
@@ -16,6 +17,8 @@ prompts, parse AI responses into Python data, and compose complete chains.
    dictionaries.
 5. [Complete chains](./lesson-05-complete-chain/) - connect prompts, models, and parsers
    with LangChain's pipe operator.
+6. [Prompt engineering](./lesson-06-Prompt-engineering/) - compare zero-shot, one-shot,
+   few-shot, and chain-of-thought prompting.
 
 ## Screenshots
 
@@ -191,4 +194,126 @@ python lesson-05-complete-chain/task_5_complete_chain.py
 ```
 
 A completed run writes `markers/task5_complete.txt`.
+
+## 6. Prompt engineering
+
+The [lesson scripts](./lesson-06-Prompt-engineering/) demonstrate five prompt engineering
+patterns and compare the prompting techniques on the same problem.
+
+### Zero-shot prompting
+
+The [zero-shot script](./lesson-06-Prompt-engineering/task_1_zero-shot.py) compares a
+vague instruction with a specific instruction. A clear zero-shot prompt states the task,
+constraints, context, and required details.
+
+```python
+specific_prompt = (
+    "Write a 200-word data privacy policy for European customers covering GDPR "
+    "requirements, data retention periods of 30 days, and user rights to deletion "
+    "and portability"
+)
+```
+
+Use zero-shot prompting when the model can complete the task without an example.
+
+Run the task:
+
+```bash
+python lesson-06-Prompt-engineering/task_1_zero-shot.py
+```
+
+### One-shot prompting
+
+The [one-shot script](./lesson-06-Prompt-engineering/task_2_one_shot.py) provides one
+example policy and asks the model to follow its format.
+
+```python
+one_shot_template = PromptTemplate(
+    template="""Here's an example of our policy format:
+
+{example}
+
+Now write a {policy_type} policy following this EXACT format with numbered sections:""",
+    input_variables=["example", "policy_type"],
+)
+```
+
+Use one-shot prompting when one example is enough to establish the desired style or
+structure.
+
+Run the task:
+
+```bash
+python lesson-06-Prompt-engineering/task_2_one_shot.py
+```
+
+### Few-shot prompting
+
+The [few-shot script](./lesson-06-Prompt-engineering/task_3_few_shot.py) supplies several
+input-output pairs through `FewShotPromptTemplate`. The examples establish the tone,
+action, and level of detail for future customer-support responses.
+
+```python
+few_shot_prompt = FewShotPromptTemplate(
+    examples=examples,
+    example_prompt=example_prompt,
+    prefix="You are a helpful customer support agent. Here are examples of how to respond:",
+    suffix="Customer Issue: {input}\nSupport Response:",
+    input_variables=["input"],
+)
+```
+
+Use few-shot prompting when several examples are needed to communicate a repeated pattern
+or consistent voice.
+
+Run the task:
+
+```bash
+python lesson-06-Prompt-engineering/task_3_few_shot.py
+```
+
+### Chain-of-thought prompting
+
+The [chain-of-thought script](./lesson-06-Prompt-engineering/task_4_chain_of_thoughts.py)
+compares a direct policy request with a prompt that asks the model to work through explicit
+steps.
+
+```python
+reasoning_steps = """Step 1: Review GDPR requirements related to data retention and storage limitation
+Step 2: Identify compliance gaps in the current data retention policy
+Step 3: Reference industry best practices for data retention and deletion
+Step 4: Draft specific, GDPR-compliant policy changes
+Step 5: Propose an implementation and enforcement timeline"""
+```
+
+Use chain-of-thought prompting for complex problems that benefit from staged reasoning,
+analysis, and recommendations.
+
+Run the task:
+
+```bash
+python lesson-06-Prompt-engineering/task_4_chain_of_thoughts.py
+```
+
+### Technique comparison
+
+The [comparison script](./lesson-06-Prompt-engineering/task_5_comparison.py) applies all four
+prompting techniques to the same employee remote-work policy request. It reports response
+length and a basic structure check so the learner can compare results.
+
+| Technique | When to use it |
+| --- | --- |
+| Zero-shot | Quick, general responses without examples |
+| One-shot | One example is enough to establish format |
+| Few-shot | Multiple examples establish style or repeated behavior |
+| Chain-of-thought | Complex, multi-step problems need structured reasoning |
+
+Run the comparison:
+
+```bash
+python lesson-06-Prompt-engineering/task_5_comparison.py
+```
+
+The lesson 06 runs write completion markers under
+`lesson-06-Prompt-engineering/markers/`.
 
